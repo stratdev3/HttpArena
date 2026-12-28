@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using System.Text.Json;
 
 using Npgsql;
@@ -105,23 +106,44 @@ void ConfigureRoutes(SimpleWServer server)
     // binary payload.
     server.MapPost("/echo", (HttpSession s) => s.Response.Body(s.Request.Body.ToArray(), "application/octet-stream"));
 
+    // Compliance uses the same parser, router and body APIs as the benchmark routes.
+    server.MapGet("/spec", (HttpSession s) => s.Response.Text("spec ok"));
+    server.Map("HEAD", "/spec", (HttpSession s) => s.Response.Text("spec ok"));
+    server.Map("OPTIONS", "/spec", (HttpSession s) => s.Response.AddHeader("Allow", "GET, HEAD, POST, OPTIONS"));
+    server.MapPost("/spec", (HttpSession s) => s.Response.Body(s.Request.Body.ToArray(), "application/octet-stream"));
+    server.MapGet("/spec/headers", (HttpSession s) => SpecHeaders(s));
+    server.MapPost("/spec/headers", (HttpSession s) => SpecHeaders(s));
+
     server.MapGet("/json/:count", (HttpSession s) =>
         JsonResponse(s, GetRouteInt(s, "count", 50), GetQueryInt(s, "m", 1)));
 
     // Kept for old probes and ad-hoc checks; official tests use /json/:count.
     server.MapGet("/json", (HttpSession s) => JsonResponse(s, 50, GetQueryInt(s, "m", 1)));
 
-    server.MapGet("/async-db", async (HttpSession s) => await AsyncDatabase(s));
+    server.MapGet("/async-db", (HttpSession s) => AsyncDatabase(s));
 
-    server.MapGet("/crud/items", async (HttpSession s) => await CrudList(s));
-    server.MapGet("/crud/items/:id", async (HttpSession s) => await CrudRead(s));
-    server.MapPost("/crud/items", async (HttpSession s) => await CrudCreate(s));
-    server.Map("PUT", "/crud/items/:id", async (HttpSession s) => await CrudUpdate(s));
+    server.MapGet("/crud/items", (HttpSession s) => CrudList(s));
+    server.MapGet("/crud/items/:id", (HttpSession s) => CrudRead(s));
+    server.MapPost("/crud/items", (HttpSession s) => CrudCreate(s));
+    server.Map("PUT", "/crud/items/:id", (HttpSession s) => CrudUpdate(s));
 
     server.UseWebSocketModule(ws => {
         ws.OnBinary((conn, ctx, msg) => conn.SendBinaryAsync(msg));
         ws.OnUnknown((conn, ctx, msg) => conn.SendTextAsync(msg.RawText));
     });
+}
+
+// Echo headers as the framework stored them so probes can check normalization.
+HttpResponse SpecHeaders(HttpSession session)
+{
+    var text = new StringBuilder();
+
+    foreach (var header in session.Request.Headers.EnumerateAll())
+    {
+        text.Append(header.Key).Append(": ").Append(header.Value).Append('\n');
+    }
+
+    return session.Response.Text(text.ToString());
 }
 
 HttpResponse Text(HttpSession session, long value) => session.Response.Text(value.ToString());
@@ -229,7 +251,7 @@ async Task<HttpResponse> CrudList(HttpSession session)
     });
 }
 
-async Task<HttpResponse> CrudRead(HttpSession session)
+async ValueTask<HttpResponse> CrudRead(HttpSession session)
 {
     if (pgDataSource is null)
     {

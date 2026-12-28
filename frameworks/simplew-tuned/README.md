@@ -22,6 +22,8 @@ SimpleW is Modern Web Server for .NET. Designed for Simplicity. Built for Speed.
 | `/crud/items` | GET/POST | Paginated list and create endpoint for the CRUD profile |
 | `/crud/items/{id}` | GET/PUT | Cached read and cache-invalidating update endpoint |
 | `/echo` | POST | Returns the request body back verbatim |
+| `/spec` | GET, HEAD, OPTIONS, POST | HTTP/1.1 compliance route ([contract](https://http-arena.com/docs/test-profiles/compliance/)) |
+| `/spec/headers` | GET, POST | Echoes the request headers for compliance probes |
 | `/static/{filename}` | GET | Serves static files read from disk with MIME types |
 | `/ws` | WS | Echo websocket endpoint |
 
@@ -29,3 +31,15 @@ SimpleW is Modern Web Server for .NET. Designed for Simplicity. Built for Speed.
 
 - Plain HTTP listens on `8080`.
 - If `/certs/server.crt` and `/certs/server.key` are mounted, HTTPS for `json-tls` and `static-tls` listens on `8081`.
+
+## Compliance and resilience
+
+`meta.json` enables HTTP/1.1 and WebSocket compliance (`spec: ["h1", "ws"]`)
+and opts into resilience (`resilience: true`). From the repository root:
+
+```bash
+./scripts/spec.sh simplew-tuned --save
+./scripts/resilience.sh simplew-tuned --save
+```
+
+Resilience runs separately on a dedicated Linux benchmark host; it is not run by `/benchmark`.
